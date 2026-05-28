@@ -49,6 +49,7 @@ RUN apt-get update \
         default-mysql-client \
         libfreetype6-dev \
         libjpeg62-turbo-dev \
+        libonig-dev \
         libpng-dev \
         libxml2-dev \
         libzip-dev \
