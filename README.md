@@ -18,7 +18,10 @@ ghcr.io/yangchuansheng/samarium
 
 Samarium is a Laravel ERP/CMS application. The image builds upstream source code
 from `shyamsitaula/samarium`, compiles Laravel Mix assets, installs production
-Composer dependencies, and serves the app with Apache + PHP 8.2.
+Composer dependencies, and serves the app with Apache + PHP 8.2. Composer runs
+with `--ignore-platform-req=php` because the upstream lock file currently allows
+PHP 8.2-8.4 dependencies while the Composer builder image may ship a newer PHP
+minor than the runtime image.
 
 ## Triggers
 

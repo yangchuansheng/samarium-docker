@@ -15,9 +15,9 @@ COPY --from=source /src/samarium/package*.json ./
 RUN npm ci
 COPY --from=source /src/samarium/resources ./resources
 COPY --from=source /src/samarium/webpack.mix.js ./webpack.mix.js
-RUN npm run production
+RUN npx mix --production
 
-FROM composer:2 AS vendor
+FROM composer:2.8 AS vendor
 WORKDIR /app
 COPY --from=source /src/samarium/composer.json /src/samarium/composer.lock ./
 RUN composer install \
@@ -26,9 +26,10 @@ RUN composer install \
     --no-interaction \
     --no-progress \
     --no-scripts \
-    --no-autoloader
+    --no-autoloader \
+    --ignore-platform-req=php
 COPY --from=source /src/samarium ./
-RUN composer dump-autoload --optimize --no-dev --no-interaction
+RUN composer dump-autoload --optimize --no-dev --no-interaction --ignore-platform-req=php
 
 FROM php:8.2-apache-bookworm AS runtime
 
