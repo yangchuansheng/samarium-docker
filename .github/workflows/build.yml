@@ -1,0 +1,101 @@
+name: Build and push Samarium Docker image
+
+on:
+  workflow_dispatch:
+    inputs:
+      upstream_ref:
+        description: Upstream branch, tag, or commit to build
+        required: false
+        default: master
+  schedule:
+    - cron: "23 3 * * *"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  UPSTREAM_REPOSITORY: shyamsitaula/samarium
+  IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/samarium
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout image build repository
+        uses: actions/checkout@v6
+
+      - name: Checkout upstream source metadata
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ env.UPSTREAM_REPOSITORY }}
+          ref: ${{ github.event.inputs.upstream_ref || 'master' }}
+          path: upstream
+          fetch-depth: 1
+
+      - name: Gather upstream metadata
+        id: vars
+        working-directory: upstream
+        shell: bash
+        run: |
+          echo "source_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$(git rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
+          echo "branch_name=$(git rev-parse --abbrev-ref HEAD | tr '/' '-')" >> "$GITHUB_OUTPUT"
+          echo "build_timestamp=$(date -u +'%Y%m%d%H%M%S')" >> "$GITHUB_OUTPUT"
+          echo "created_at=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
+          composer_version=$(php -r '$composer=json_decode(file_get_contents("composer.json"), true); echo $composer["version"] ?? "0.0.0";')
+          echo "version=${composer_version}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Generate Docker metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=latest
+            type=raw,value=${{ steps.vars.outputs.version }}
+            type=raw,value=${{ steps.vars.outputs.version }}-${{ steps.vars.outputs.short_sha }}
+            type=raw,value=${{ steps.vars.outputs.branch_name }}
+            type=raw,value=${{ steps.vars.outputs.build_timestamp }}
+            type=sha,prefix=sha-
+          labels: |
+            org.opencontainers.image.title=samarium
+            org.opencontainers.image.description=Unofficial Docker image build for shyamsitaula/samarium
+            org.opencontainers.image.source=https://github.com/${{ env.UPSTREAM_REPOSITORY }}
+            org.opencontainers.image.url=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.vars.outputs.version }}
+            org.opencontainers.image.revision=${{ steps.vars.outputs.source_sha }}
+            org.opencontainers.image.created=${{ steps.vars.outputs.created_at }}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: |
+            UPSTREAM_REPOSITORY=${{ env.UPSTREAM_REPOSITORY }}
+            UPSTREAM_REF=${{ github.event.inputs.upstream_ref || 'master' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

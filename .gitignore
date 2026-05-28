@@ -1,0 +1,5 @@
+.DS_Store
+.helloagents/
+.env
+.env.*
+!.env.example
